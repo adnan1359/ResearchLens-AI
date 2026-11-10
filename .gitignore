@@ -1,0 +1,30 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Environment variables
+.env
+
+# Database files
+chroma.db
+*.sqlite3
+data/chroma.db
+
+# Log files
+*.log
+
+# Jupyter notebooks with outputs
+*.ipynb_checkpoints
+
+# Data files
+data/*.json
+data/*/*.json
+
+# Output files
+docs/*.pdf

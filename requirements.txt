@@ -1,0 +1,12 @@
+# ArXiv RAG Application Dependencies
+
+arxiv>=1.7.0
+langchain-chroma>=1.1.0
+chromadb>=1.5.9
+langchain-core>=1.7.6
+python-dotenv>=1.2.4
+fastapi>=0.100.0
+uvicorn>=0.20.0
+pydantic>=2.0
+numpy>=1.26.0
+scikit-learn>=1.4.0
