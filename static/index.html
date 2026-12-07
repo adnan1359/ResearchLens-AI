@@ -1,0 +1,990 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ResearchLens AI — Literature Discovery & Grounded Synthesis</title>
+  
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            brand: {
+              50: '#f0f9ff',
+              100: '#e0f2fe',
+              500: '#0284c7',
+              600: '#0369a1',
+              700: '#075985',
+            }
+          }
+        }
+      }
+    }
+  </script>
+
+  <!-- Marked.js CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+
+  <!-- PDF.js v4 (ES Module) -->
+  <script type="module">
+    import * as pdfjsLib from 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.0.379/pdf.min.mjs';
+    pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.0.379/pdf.worker.min.mjs';
+    window.pdfjsLib = pdfjsLib;
+    window.dispatchEvent(new Event('pdfjs-ready'));
+  </script>
+
+  <style>
+    /* Custom scrollbars */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #0b1120; }
+    ::-webkit-scrollbar-thumb { background: #1e293b; border-radius: 4px; }
+    ::-webkit-scrollbar-thumb:hover { background: #334155; }
+
+    /* Markdown prose styles inside dark theme */
+    .prose-dark h1, .prose-dark h2, .prose-dark h3 { color: #f1f5f9; font-weight: 700; margin-top: 1rem; margin-bottom: 0.5rem; }
+    .prose-dark h1 { font-size: 1.25rem; }
+    .prose-dark h2 { font-size: 1.1rem; }
+    .prose-dark h3 { font-size: 0.95rem; }
+    .prose-dark p { margin-bottom: 0.75rem; line-height: 1.6; color: #cbd5e1; }
+    .prose-dark ul { list-style-type: disc; padding-left: 1.25rem; margin-bottom: 0.75rem; color: #cbd5e1; }
+    .prose-dark ol { list-style-type: decimal; padding-left: 1.25rem; margin-bottom: 0.75rem; color: #cbd5e1; }
+    .prose-dark li { margin-bottom: 0.25rem; }
+    .prose-dark strong { color: #f8fafc; }
+    .prose-dark code { background: #1e293b; color: #38bdf8; padding: 2px 5px; border-radius: 4px; font-size: 0.85em; font-family: monospace; }
+    .prose-dark pre { background: #0f172a; border: 1px solid #1e293b; padding: 0.75rem; border-radius: 6px; overflow-x: auto; margin-bottom: 0.75rem; }
+    .prose-dark pre code { background: transparent; padding: 0; color: #e2e8f0; }
+    .prose-dark table { width: 100%; border-collapse: collapse; margin: 1rem 0; font-size: 0.85rem; }
+    .prose-dark th, .prose-dark td { border: 1px solid #334155; padding: 6px 10px; text-align: left; }
+    .prose-dark th { background: #1e293b; color: #f8fafc; font-weight: 600; }
+    .prose-dark tr:nth-child(even) { background: #0f172a80; }
+    .prose-dark blockquote { border-left: 3px solid #38bdf8; padding-left: 0.75rem; color: #94a3b8; font-style: italic; margin-bottom: 0.75rem; }
+  </style>
+</head>
+
+<body class="bg-slate-950 text-slate-100 h-screen w-screen flex flex-col overflow-hidden select-none">
+
+  <!-- TOP HEADER -->
+  <header class="h-12 border-b border-slate-800 bg-slate-900/90 px-4 flex items-center justify-between shrink-0 z-20">
+    <div class="flex items-center gap-3">
+      <div class="w-7 h-7 rounded-lg bg-gradient-to-tr from-sky-500 to-indigo-500 flex items-center justify-center font-bold text-white shadow-lg shadow-sky-500/20 text-sm">
+        RL
+      </div>
+      <div class="flex items-center gap-2">
+        <span class="font-semibold tracking-tight text-slate-100 text-sm">ResearchLens AI</span>
+        <span class="text-[10px] px-1.5 py-0.5 rounded bg-sky-500/10 border border-sky-500/30 text-sky-400 font-mono">v1.0 • Hybrid RAG</span>
+      </div>
+    </div>
+
+    <!-- Active Mode Indicator Badge -->
+    <div class="flex items-center gap-3 text-xs text-slate-400">
+      <div class="flex items-center gap-1.5">
+        <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+        <span id="backend-status">Ollama & SQLite Vector Ready</span>
+      </div>
+      <span class="text-slate-700">|</span>
+      <a href="/docs" target="_blank" class="hover:text-sky-400 transition-colors flex items-center gap-1">
+        <span>Swagger API</span>
+        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"/></svg>
+      </a>
+    </div>
+  </header>
+
+  <!-- MAIN SPLIT WORKSPACE -->
+  <main class="flex-1 flex overflow-hidden">
+
+    <!-- ======================================================== -->
+    <!-- LEFT PANE: RESEARCH CONTROLS & CITED SYNTHESIS (45%) -->
+    <!-- ======================================================== -->
+    <section class="w-[45%] flex flex-col h-full border-r border-slate-800 bg-slate-900/50 backdrop-blur-sm z-10">
+
+      <!-- SCOPE TOGGLE BAR -->
+      <div class="p-3 border-b border-slate-800/80 bg-slate-900/80 shrink-0">
+        <div class="grid grid-cols-2 p-1 bg-slate-950/70 rounded-lg border border-slate-800 text-xs font-medium">
+          <button id="scope-global-btn" class="py-1.5 px-3 rounded-md transition-all flex items-center justify-center gap-1.5 bg-sky-500 text-white shadow-sm font-semibold">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 01-9 9m9-9a9 9 0 00-9-9m9 9H3m9 9a9 9 0 01-9-9m9 9c1.657 0 3-4.03 3-9s-1.343-9-3-9m0 18c-1.657 0-3-4.03-3-9s1.343-9 3-9m-9 9a9 9 0 019-9"/></svg>
+            <span>Global CS/AI (arXiv)</span>
+          </button>
+          <button id="scope-private-btn" class="py-1.5 px-3 rounded-md transition-all flex items-center justify-center gap-1.5 text-slate-400 hover:text-slate-200">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"/></svg>
+            <span>My Private Library</span>
+            <span id="private-count-pill" class="ml-1 text-[10px] px-1.5 py-0.2 rounded-full bg-slate-800 text-slate-300">0</span>
+          </button>
+        </div>
+
+        <!-- COLLAPSIBLE FILTER BAR (FOR GLOBAL MODE) -->
+        <div id="global-filter-bar" class="mt-2.5 pt-2 border-t border-slate-800/60 grid grid-cols-3 gap-2 text-xs">
+          <div>
+            <label class="block text-[10px] text-slate-400 font-medium mb-1">VENUE</label>
+            <select id="filter-venue" class="w-full bg-slate-950 border border-slate-800 text-slate-200 rounded px-2 py-1 focus:outline-none focus:border-sky-500 text-xs">
+              <option value="All">All Venues</option>
+              <option value="NeurIPS">NeurIPS</option>
+              <option value="ICLR">ICLR</option>
+              <option value="ICML">ICML</option>
+              <option value="ACL">ACL</option>
+              <option value="CVPR">CVPR</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-[10px] text-slate-400 font-medium mb-1">MIN YEAR</label>
+            <input id="filter-min-year" type="number" placeholder="e.g. 2022" class="w-full bg-slate-950 border border-slate-800 text-slate-200 rounded px-2 py-1 focus:outline-none focus:border-sky-500 text-xs placeholder-slate-600" />
+          </div>
+          <div>
+            <label class="block text-[10px] text-slate-400 font-medium mb-1">MIN CITATIONS</label>
+            <input id="filter-min-citations" type="number" placeholder="e.g. 10" value="0" class="w-full bg-slate-950 border border-slate-800 text-slate-200 rounded px-2 py-1 focus:outline-none focus:border-sky-500 text-xs placeholder-slate-600" />
+          </div>
+        </div>
+
+        <!-- PRIVATE LIBRARY DRAWER (FOR PRIVATE MODE) -->
+        <div id="private-library-drawer" class="mt-2.5 pt-2 border-t border-slate-800/60 hidden space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="text-xs text-slate-300 font-medium">Indexed Local Papers:</span>
+            <label class="cursor-pointer inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded bg-sky-600 hover:bg-sky-500 text-white transition-colors">
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg>
+              <span>Upload PDF</span>
+              <input type="file" id="pdf-upload-input" accept=".pdf" class="hidden" />
+            </label>
+          </div>
+
+          <!-- Upload Status Notification -->
+          <div id="upload-status" class="hidden text-xs py-1 px-2 rounded bg-sky-950/60 border border-sky-800/50 text-sky-300 flex items-center justify-between">
+            <span id="upload-status-text">Uploading and indexing with PyMuPDF...</span>
+          </div>
+
+          <!-- Paper Checklist List -->
+          <div id="private-paper-list" class="max-h-36 overflow-y-auto space-y-1 pr-1 text-xs">
+            <div class="text-slate-500 py-2 text-center text-xs">No private papers uploaded yet.</div>
+          </div>
+          <div class="text-[10px] text-slate-500 flex justify-between items-center px-1">
+            <span>Check papers to restrict query scope</span>
+            <button id="select-all-private-btn" class="hover:text-sky-400">Select All</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- CHAT & SYNTHESIS HISTORY AREA -->
+      <div id="chat-history" class="flex-1 overflow-y-auto p-4 space-y-4 select-text">
+        <!-- Welcome banner -->
+        <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-4 text-xs leading-relaxed space-y-2 text-slate-300">
+          <div class="flex items-center gap-2 text-sky-400 font-semibold text-sm">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+            <span>Welcome to ResearchLens AI</span>
+          </div>
+          <p>
+            Ask a technical research question, compare methodologies, or inspect mathematical derivations.
+            Answers are synthesized by <strong class="text-slate-100">Groq (gpt-oss-20b)</strong> with exact citations (<span class="text-amber-400 font-mono font-bold">[1]</span>) linked directly to bounding boxes in the original PDF.
+          </p>
+          <div class="pt-2 flex flex-wrap gap-1.5 text-[11px]">
+            <span class="text-slate-500 self-center">Try:</span>
+            <button class="sample-prompt-btn px-2 py-1 rounded bg-slate-800/80 hover:bg-slate-800 text-sky-300 border border-slate-700/60 transition-colors">
+              Compare LoRA and QLoRA memory usage
+            </button>
+            <button class="sample-prompt-btn px-2 py-1 rounded bg-slate-800/80 hover:bg-slate-800 text-sky-300 border border-slate-700/60 transition-colors">
+              How does speculative decoding work?
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- STREAMING STATUS PILL (COLLAPSIBLE / LIVE) -->
+      <div id="streaming-status-container" class="px-4 py-2 bg-slate-950/90 border-t border-slate-800/80 hidden">
+        <div class="flex items-center justify-between text-xs">
+          <div class="flex items-center gap-2 text-sky-400">
+            <svg class="w-4 h-4 animate-spin text-sky-400 shrink-0" fill="none" viewBox="0 0 24 24">
+              <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+              <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
+            </svg>
+            <span id="streaming-status-text" class="font-medium animate-pulse">Running query...</span>
+          </div>
+          <button id="toggle-stream-logs-btn" class="text-[10px] text-slate-500 hover:text-slate-300 flex items-center gap-1">
+            <span>Log (<span id="stream-step-count">0</span>)</span>
+            <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+          </button>
+        </div>
+        <div id="streaming-logs-detail" class="hidden mt-2 pt-2 border-t border-slate-800 text-[11px] font-mono text-slate-400 space-y-1 max-h-24 overflow-y-auto">
+        </div>
+      </div>
+
+      <!-- INPUT BAR -->
+      <div class="p-3 border-t border-slate-800 bg-slate-900/90 shrink-0">
+        <form id="query-form" class="relative">
+          <textarea
+            id="query-input"
+            rows="2"
+            placeholder="Ask a technical research question (Shift+Enter for newline)..."
+            class="w-full bg-slate-950 border border-slate-700 rounded-lg pl-3 pr-20 py-2.5 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-sky-500 focus:ring-1 focus:ring-sky-500 resize-none"
+          ></textarea>
+          <div class="absolute right-2 bottom-2.5 flex items-center gap-1">
+            <button
+              type="submit"
+              id="send-btn"
+              class="px-3 py-1.5 rounded-md bg-sky-500 hover:bg-sky-400 text-white font-medium text-xs shadow-md shadow-sky-500/20 transition-all flex items-center gap-1.5 disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              <span>Ask</span>
+              <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3"/></svg>
+            </button>
+          </div>
+        </form>
+        <div class="mt-1 flex items-center justify-between text-[10px] text-slate-500 px-1">
+          <span id="active-scope-hint">Scope: Global CS/AI (arXiv + Semantic Scholar)</span>
+          <span>Press Enter to send</span>
+        </div>
+      </div>
+
+    </section>
+
+    <!-- ======================================================== -->
+    <!-- RIGHT PANE: CLICK-TO-VERIFY PDF VIEWER (55%) -->
+    <!-- ======================================================== -->
+    <section class="w-[55%] flex flex-col h-full bg-slate-950 relative overflow-hidden">
+
+      <!-- PDF TOOLBAR -->
+      <div class="h-11 border-b border-slate-800 bg-slate-900/80 px-4 flex items-center justify-between shrink-0 z-10 text-xs">
+        <!-- Paper title info -->
+        <div class="flex items-center gap-2 overflow-hidden max-w-[45%]">
+          <svg class="w-4 h-4 text-sky-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+          <span id="pdf-viewer-title" class="text-slate-300 font-medium truncate" title="No paper loaded">No paper loaded</span>
+        </div>
+
+        <!-- Verification highlight chip -->
+        <div id="citation-active-chip" class="hidden items-center gap-1.5 px-2 py-0.5 rounded-full bg-amber-500/10 border border-amber-500/30 text-amber-300 text-[11px] font-mono">
+          <span class="w-1.5 h-1.5 rounded-full bg-amber-400 animate-ping"></span>
+          <span id="citation-active-text">Target: Claim [1]</span>
+        </div>
+
+        <!-- Page Controls & Zoom Controls -->
+        <div class="flex items-center gap-2">
+          <!-- Page pagination -->
+          <div class="flex items-center gap-1 bg-slate-950 px-2 py-1 rounded border border-slate-800 text-xs text-slate-300">
+            <button id="pdf-prev-btn" class="hover:text-sky-400 disabled:opacity-30 disabled:hover:text-slate-300 p-0.5">
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/></svg>
+            </button>
+            <span class="text-slate-500 px-1">|</span>
+            <span>Page <span id="pdf-current-page" class="font-bold text-slate-100">0</span> / <span id="pdf-total-pages">0</span></span>
+            <span class="text-slate-500 px-1">|</span>
+            <button id="pdf-next-btn" class="hover:text-sky-400 disabled:opacity-30 disabled:hover:text-slate-300 p-0.5">
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
+            </button>
+          </div>
+
+          <!-- Zoom buttons -->
+          <div class="flex items-center gap-1 bg-slate-950 px-2 py-1 rounded border border-slate-800 text-xs text-slate-300">
+            <button id="pdf-zoom-out-btn" class="hover:text-sky-400 p-0.5" title="Zoom Out">
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 12H4"/></svg>
+            </button>
+            <span id="pdf-zoom-label" class="px-1 text-[11px] font-mono text-slate-400">100%</span>
+            <button id="pdf-zoom-in-btn" class="hover:text-sky-400 p-0.5" title="Zoom In">
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
+            </button>
+            <button id="pdf-fit-width-btn" class="ml-1 hover:text-sky-400 text-[10px] uppercase font-bold text-slate-400" title="Fit to Width">Fit</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- VIEWER MAIN CONTAINER -->
+      <div id="pdf-viewport" class="flex-1 overflow-auto p-4 flex justify-center items-start bg-slate-950/95 relative select-text">
+
+        <!-- EMPTY STATE (WHEN NO PDF LOADED) -->
+        <div id="pdf-empty-state" class="m-auto text-center max-w-sm space-y-3 py-16 text-slate-500">
+          <div class="w-14 h-14 mx-auto rounded-2xl bg-slate-900 border border-slate-800 flex items-center justify-center text-slate-600">
+            <svg class="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+          </div>
+          <h3 class="text-slate-300 font-medium text-sm">Click-to-Verify PDF Viewer</h3>
+          <p class="text-xs text-slate-500 leading-relaxed">
+            When you click any citation marker <span class="text-amber-400 font-mono font-bold">[n]</span> in the synthesized answer, the exact source PDF is loaded, jumped to page, and highlighted here with bounding box precision.
+          </p>
+        </div>
+
+        <!-- PDF RENDERING WRAPPER -->
+        <div id="pdf-wrapper" class="relative inline-block hidden shadow-2xl transition-all duration-100">
+          <!-- Main PDF Canvas -->
+          <canvas id="pdf-canvas" class="rounded border border-slate-800 bg-white block"></canvas>
+          <!-- Bounding Box Highlight Overlay Canvas -->
+          <canvas id="highlight-canvas" class="absolute inset-0 pointer-events-none rounded"></canvas>
+        </div>
+
+      </div>
+
+      <!-- FOOTER SNIPPET CARD (SHOWN WHEN CITATION ACTIVE) -->
+      <div id="pdf-quote-footer" class="hidden p-2.5 border-t border-slate-800 bg-slate-900/90 text-xs flex items-start gap-2 text-slate-300 shrink-0">
+        <span class="text-amber-400 font-mono font-bold mt-0.5 shrink-0" id="quote-claim-badge">[1]</span>
+        <div class="flex-1 overflow-hidden">
+          <div class="font-medium text-slate-200 truncate" id="quote-paper-title">Paper Title</div>
+          <p class="text-[11px] text-slate-400 italic line-clamp-2" id="quote-text">"Verbatim quote snippet supporting the claim..."</p>
+        </div>
+      </div>
+
+    </section>
+
+  </main>
+
+  <!-- ======================================================== -->
+  <!-- APPLICATION LOGIC -->
+  <!-- ======================================================== -->
+  <script>
+    // Global Application State
+    const state = {
+      scope: 'public_arxiv', // 'public_arxiv' | 'user_local'
+      selectedPaperIds: new Set(),
+      pdf: {
+        doc: null,
+        paperId: null,
+        paperTitle: '',
+        currentPage: 1,
+        totalPages: 0,
+        scale: 1.25,
+        activeHighlightBbox: null, // [x0, y0, x1, y1]
+      },
+      citationMap: new Map(), // claim_id -> CitationClaim
+    };
+
+    // DOM Elements Cache
+    const el = {
+      scopeGlobalBtn: document.getElementById('scope-global-btn'),
+      scopePrivateBtn: document.getElementById('scope-private-btn'),
+      globalFilterBar: document.getElementById('global-filter-bar'),
+      privateLibraryDrawer: document.getElementById('private-library-drawer'),
+      privatePaperList: document.getElementById('private-paper-list'),
+      privateCountPill: document.getElementById('private-count-pill'),
+      pdfUploadInput: document.getElementById('pdf-upload-input'),
+      uploadStatus: document.getElementById('upload-status'),
+      uploadStatusText: document.getElementById('upload-status-text'),
+      selectAllPrivateBtn: document.getElementById('select-all-private-btn'),
+      filterVenue: document.getElementById('filter-venue'),
+      filterMinYear: document.getElementById('filter-min-year'),
+      filterMinCitations: document.getElementById('filter-min-citations'),
+      chatHistory: document.getElementById('chat-history'),
+      queryForm: document.getElementById('query-form'),
+      queryInput: document.getElementById('query-input'),
+      sendBtn: document.getElementById('send-btn'),
+      activeScopeHint: document.getElementById('active-scope-hint'),
+      streamingStatusContainer: document.getElementById('streaming-status-container'),
+      streamingStatusText: document.getElementById('streaming-status-text'),
+      toggleStreamLogsBtn: document.getElementById('toggle-stream-logs-btn'),
+      streamingLogsDetail: document.getElementById('streaming-logs-detail'),
+      streamStepCount: document.getElementById('stream-step-count'),
+      pdfViewerTitle: document.getElementById('pdf-viewer-title'),
+      pdfCurrentPage: document.getElementById('pdf-current-page'),
+      pdfTotalPages: document.getElementById('pdf-total-pages'),
+      pdfPrevBtn: document.getElementById('pdf-prev-btn'),
+      pdfNextBtn: document.getElementById('pdf-next-btn'),
+      pdfZoomInBtn: document.getElementById('pdf-zoom-in-btn'),
+      pdfZoomOutBtn: document.getElementById('pdf-zoom-out-btn'),
+      pdfZoomLabel: document.getElementById('pdf-zoom-label'),
+      pdfFitWidthBtn: document.getElementById('pdf-fit-width-btn'),
+      pdfEmptyState: document.getElementById('pdf-empty-state'),
+      pdfWrapper: document.getElementById('pdf-wrapper'),
+      pdfCanvas: document.getElementById('pdf-canvas'),
+      highlightCanvas: document.getElementById('highlight-canvas'),
+      pdfViewport: document.getElementById('pdf-viewport'),
+      citationActiveChip: document.getElementById('citation-active-chip'),
+      citationActiveText: document.getElementById('citation-active-text'),
+      pdfQuoteFooter: document.getElementById('pdf-quote-footer'),
+      quoteClaimBadge: document.getElementById('quote-claim-badge'),
+      quotePaperTitle: document.getElementById('quote-paper-title'),
+      quoteText: document.getElementById('quote-text'),
+    };
+
+    // -------------------------------------------------------------------------
+    // SCOPE SWITCHING & FILTERS
+    // -------------------------------------------------------------------------
+    el.scopeGlobalBtn.addEventListener('click', () => setScope('public_arxiv'));
+    el.scopePrivateBtn.addEventListener('click', () => setScope('user_local'));
+
+    function setScope(newScope) {
+      state.scope = newScope;
+      if (newScope === 'public_arxiv') {
+        el.scopeGlobalBtn.className = 'py-1.5 px-3 rounded-md transition-all flex items-center justify-center gap-1.5 bg-sky-500 text-white shadow-sm font-semibold';
+        el.scopePrivateBtn.className = 'py-1.5 px-3 rounded-md transition-all flex items-center justify-center gap-1.5 text-slate-400 hover:text-slate-200';
+        el.globalFilterBar.classList.remove('hidden');
+        el.privateLibraryDrawer.classList.add('hidden');
+        el.activeScopeHint.textContent = 'Scope: Global CS/AI (arXiv + Semantic Scholar)';
+      } else {
+        el.scopePrivateBtn.className = 'py-1.5 px-3 rounded-md transition-all flex items-center justify-center gap-1.5 bg-sky-500 text-white shadow-sm font-semibold';
+        el.scopeGlobalBtn.className = 'py-1.5 px-3 rounded-md transition-all flex items-center justify-center gap-1.5 text-slate-400 hover:text-slate-200';
+        el.globalFilterBar.classList.add('hidden');
+        el.privateLibraryDrawer.classList.remove('hidden');
+        const count = state.selectedPaperIds.size;
+        el.activeScopeHint.textContent = `Scope: My Private Library (${count} papers selected)`;
+        loadPrivatePapers();
+      }
+    }
+
+    // -------------------------------------------------------------------------
+    // PRIVATE LIBRARY MANAGEMENT & UPLOAD
+    // -------------------------------------------------------------------------
+    async function loadPrivatePapers() {
+      try {
+        const resp = await fetch('/api/papers?namespace=user_local');
+        if (!resp.ok) return;
+        const papers = await resp.json();
+        el.privateCountPill.textContent = papers.length;
+
+        if (papers.length === 0) {
+          el.privatePaperList.innerHTML = `<div class="text-slate-500 py-3 text-center text-xs">No private papers uploaded yet. Click Upload PDF above.</div>`;
+          return;
+        }
+
+        el.privatePaperList.innerHTML = papers.map(p => `
+          <div class="flex items-center justify-between p-1.5 rounded hover:bg-slate-800/60 transition-colors border border-transparent hover:border-slate-800">
+            <label class="flex items-center gap-2 cursor-pointer flex-1 min-w-0">
+              <input type="checkbox" value="${p.paper_id}" class="paper-checkbox rounded bg-slate-950 border-slate-700 text-sky-500 focus:ring-0" ${state.selectedPaperIds.has(p.paper_id) ? 'checked' : ''} />
+              <span class="truncate font-medium text-slate-200 text-xs" title="${p.title}">${p.title || p.paper_id}</span>
+            </label>
+            <div class="flex items-center gap-1.5 shrink-0 ml-2">
+              <span class="text-[9px] px-1.5 py-0.2 rounded font-mono ${p.is_parsed ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/30' : 'bg-amber-500/10 text-amber-400 border border-amber-500/30'}">
+                ${p.is_parsed ? 'Parsed' : 'Pending'}
+              </span>
+              <button class="preview-pdf-btn text-slate-400 hover:text-sky-300 p-0.5" data-paper-id="${p.paper_id}" data-paper-title="${p.title || p.paper_id}" title="Open in PDF Viewer">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
+              </button>
+            </div>
+          </div>
+        `).join('');
+
+        // Attach listeners
+        el.privatePaperList.querySelectorAll('.paper-checkbox').forEach(cb => {
+          cb.addEventListener('change', (e) => {
+            if (e.target.checked) state.selectedPaperIds.add(e.target.value);
+            else state.selectedPaperIds.delete(e.target.value);
+            el.activeScopeHint.textContent = `Scope: My Private Library (${state.selectedPaperIds.size} papers selected)`;
+          });
+        });
+
+        el.privatePaperList.querySelectorAll('.preview-pdf-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            loadPdfDocument(btn.dataset.paperId, btn.dataset.paperTitle, 1, null);
+          });
+        });
+
+      } catch (err) {
+        console.error('Failed to load private papers:', err);
+      }
+    }
+
+    // Select all private papers
+    el.selectAllPrivateBtn.addEventListener('click', () => {
+      const cbs = el.privatePaperList.querySelectorAll('.paper-checkbox');
+      const allChecked = Array.from(cbs).every(cb => cb.checked);
+      cbs.forEach(cb => {
+        cb.checked = !allChecked;
+        if (!allChecked) state.selectedPaperIds.add(cb.value);
+        else state.selectedPaperIds.delete(cb.value);
+      });
+      el.activeScopeHint.textContent = `Scope: My Private Library (${state.selectedPaperIds.size} papers selected)`;
+    });
+
+    // Upload PDF handler
+    el.pdfUploadInput.addEventListener('change', async (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+
+      const formData = new FormData();
+      formData.append('file', file);
+      formData.append('title', file.name.replace(/\.pdf$/i, ''));
+
+      el.uploadStatus.classList.remove('hidden');
+      el.uploadStatusText.textContent = `Parsing "${file.name}" with PyMuPDF... (tables & embeddings)`;
+
+      try {
+        const resp = await fetch('/api/upload', { method: 'POST', body: formData });
+        if (!resp.ok) {
+          const err = await resp.json();
+          throw new Error(err.detail || 'Upload failed');
+        }
+        const paper = await resp.json();
+        el.uploadStatusText.textContent = `✓ Successfully indexed "${paper.title || paper.paper_id}"!`;
+        state.selectedPaperIds.add(paper.paper_id);
+        setTimeout(() => el.uploadStatus.classList.add('hidden'), 3500);
+        await loadPrivatePapers();
+        loadPdfDocument(paper.paper_id, paper.title, 1, null);
+      } catch (err) {
+        el.uploadStatusText.textContent = `✗ Upload failed: ${err.message}`;
+        setTimeout(() => el.uploadStatus.classList.add('hidden'), 5000);
+      } finally {
+        el.pdfUploadInput.value = '';
+      }
+    });
+
+    // -------------------------------------------------------------------------
+    // QUERY EXECUTION & STREAMING
+    // -------------------------------------------------------------------------
+    // Sample prompt click listeners
+    document.querySelectorAll('.sample-prompt-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        el.queryInput.value = btn.innerText.trim();
+        el.queryInput.focus();
+      });
+    });
+
+    // Auto submit on Enter (without Shift)
+    el.queryInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        el.queryForm.dispatchEvent(new Event('submit'));
+      }
+    });
+
+    el.queryForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const query = el.queryInput.value.trim();
+      if (!query) return;
+
+      appendUserMessage(query);
+      el.queryInput.value = '';
+      el.sendBtn.disabled = true;
+
+      // Reset stream status
+      let streamSteps = [];
+      el.streamingStatusContainer.classList.remove('hidden');
+      el.streamingStatusText.textContent = 'Initiating query stream...';
+      el.streamingLogsDetail.innerHTML = '';
+      el.streamStepCount.textContent = '0';
+
+      const payload = {
+        query: query,
+        scope: state.scope,
+        min_year: el.filterMinYear.value ? parseInt(el.filterMinYear.value) : null,
+        venue: el.filterVenue.value !== 'All' ? el.filterVenue.value : null,
+        min_citations: el.filterMinCitations.value ? parseInt(el.filterMinCitations.value) : 0,
+        selected_paper_ids: state.selectedPaperIds.size > 0 ? Array.from(state.selectedPaperIds) : null,
+      };
+
+      try {
+        const resp = await fetch('/api/query/stream', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+
+        if (!resp.ok) throw new Error(`HTTP error ${resp.status}`);
+
+        const reader = resp.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = '';
+
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+
+          buffer += decoder.decode(value, { stream: true });
+          const events = buffer.split('\n\n');
+          buffer = events.pop(); // keep last incomplete chunk
+
+          for (const rawEvent of events) {
+            if (!rawEvent.trim().startsWith('data:')) continue;
+            const jsonStr = rawEvent.replace(/^data:\s*/, '').trim();
+            if (!jsonStr) continue;
+
+            try {
+              const eventData = JSON.parse(jsonStr);
+              handleStreamEvent(eventData, streamSteps);
+            } catch (pErr) {
+              console.warn('Event JSON parse failed:', pErr, jsonStr);
+            }
+          }
+        }
+
+      } catch (err) {
+        console.error('Stream failure:', err);
+        appendErrorMessage(err.message);
+      } finally {
+        el.sendBtn.disabled = false;
+        setTimeout(() => el.streamingStatusContainer.classList.add('hidden'), 2500);
+      }
+    });
+
+    // Toggle stream detailed logs
+    el.toggleStreamLogsBtn.addEventListener('click', () => {
+      el.streamingLogsDetail.classList.toggle('hidden');
+    });
+
+    function handleStreamEvent(data, streamSteps) {
+      if (data.type === 'status') {
+        el.streamingStatusText.textContent = data.message;
+        streamSteps.push(data.message);
+        el.streamStepCount.textContent = streamSteps.length;
+        el.streamingLogsDetail.innerHTML = streamSteps.map((s, idx) => `<div>${idx + 1}. ${s}</div>`).join('');
+        el.streamingLogsDetail.scrollTop = el.streamingLogsDetail.scrollHeight;
+      } else if (data.type === 'papers') {
+        // Discovered papers event: optionally show chip in stream
+        if (data.data && data.data.length > 0) {
+          streamSteps.push(`Discovered ${data.data.length} candidate papers`);
+          el.streamStepCount.textContent = streamSteps.length;
+        }
+      } else if (data.type === 'result') {
+        appendAssistantSynthesis(data.data);
+      }
+    }
+
+    // -------------------------------------------------------------------------
+    // CHAT MESSAGE RENDERING & CITATION BADGES
+    // -------------------------------------------------------------------------
+    function appendUserMessage(text) {
+      const msgDiv = document.createElement('div');
+      msgDiv.className = 'flex justify-end';
+      msgDiv.innerHTML = `
+        <div class="max-w-[85%] bg-sky-600/90 text-white rounded-2xl rounded-tr-sm px-4 py-2.5 text-xs shadow-md">
+          <p class="whitespace-pre-wrap">${escapeHtml(text)}</p>
+        </div>
+      `;
+      el.chatHistory.appendChild(msgDiv);
+      el.chatHistory.scrollTop = el.chatHistory.scrollHeight;
+    }
+
+    function appendErrorMessage(errText) {
+      const msgDiv = document.createElement('div');
+      msgDiv.className = 'p-3 rounded-lg bg-rose-950/40 border border-rose-900/60 text-xs text-rose-300';
+      msgDiv.innerHTML = `<strong>Error:</strong> ${escapeHtml(errText)}`;
+      el.chatHistory.appendChild(msgDiv);
+      el.chatHistory.scrollTop = el.chatHistory.scrollHeight;
+    }
+
+    function appendAssistantSynthesis(data) {
+      // Store citations in our global state map
+      const citations = data.citations || [];
+      citations.forEach(c => state.citationMap.set(c.claim_id, c));
+
+      // 1. Convert markdown to HTML with Marked
+      let html = marked.parse(data.answer_markdown || 'No synthesis generated.');
+
+      // 2. Replace [N] citations with interactive badges
+      html = html.replace(/\[(\d+)\]/g, (match, claimId) => {
+        const idNum = parseInt(claimId);
+        const claim = state.citationMap.get(idNum);
+        const titleAttr = claim ? `Claim [${idNum}]: ${claim.paper_title} (Page ${claim.page_number})` : `Citation [${idNum}]`;
+        return `
+          <button
+            type="button"
+            class="citation-badge inline-flex items-center px-1.5 py-0.2 mx-0.5 text-xs font-mono font-bold rounded bg-amber-500/20 text-amber-300 hover:bg-amber-500/40 border border-amber-500/30 transition-all cursor-pointer shadow-sm hover:scale-105 active:scale-95"
+            data-claim-id="${idNum}"
+            title="${escapeHtml(titleAttr)}"
+          >[${idNum}]</button>
+        `;
+      });
+
+      // 3. Assemble Sources & Gaps drawer
+      let sourcesHtml = '';
+      if (citations.length > 0) {
+        sourcesHtml = `
+          <div class="mt-3 pt-3 border-t border-slate-800">
+            <details class="group">
+              <summary class="cursor-pointer text-[11px] font-medium text-slate-400 hover:text-sky-400 flex items-center justify-between">
+                <span>Cited Sources (${citations.length}) & Verification Evidence</span>
+                <span class="group-open:rotate-180 transition-transform">▼</span>
+              </summary>
+              <div class="mt-2 space-y-1.5 pl-1">
+                ${citations.map(c => `
+                  <div class="text-[11px] p-2 rounded bg-slate-950/60 border border-slate-800/80 flex items-start justify-between gap-2">
+                    <div class="overflow-hidden">
+                      <div class="flex items-center gap-1.5">
+                        <span class="font-mono text-amber-400 font-bold">[${c.claim_id}]</span>
+                        <span class="font-medium text-slate-200 truncate">${escapeHtml(c.paper_title || c.paper_id)}</span>
+                        <span class="text-slate-500">• Page ${c.page_number}</span>
+                      </div>
+                      <p class="text-slate-400 italic text-[10px] mt-0.5 line-clamp-2">"${escapeHtml(c.quote_snippet)}"</p>
+                    </div>
+                    <button class="verify-claim-btn shrink-0 px-2 py-1 rounded bg-sky-500/10 hover:bg-sky-500/20 text-sky-400 border border-sky-500/30 text-[10px] font-medium transition-colors" data-claim-id="${c.claim_id}">
+                      Verify in PDF
+                    </button>
+                  </div>
+                `).join('')}
+              </div>
+            </details>
+          </div>
+        `;
+      }
+
+      // Unanswered gaps banner
+      let gapsHtml = '';
+      if (data.unanswered_gaps) {
+        gapsHtml = `
+          <div class="mt-2.5 p-2.5 rounded-lg bg-amber-950/30 border border-amber-900/40 text-[11px] text-amber-300 flex items-start gap-2">
+            <svg class="w-4 h-4 text-amber-400 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
+            <div>
+              <strong class="font-semibold block text-amber-200">Identified Knowledge Gaps:</strong>
+              <span>${escapeHtml(data.unanswered_gaps)}</span>
+            </div>
+          </div>
+        `;
+      }
+
+      // Build synthesis card container
+      const msgDiv = document.createElement('div');
+      msgDiv.className = 'bg-slate-900/90 border border-slate-800 rounded-2xl rounded-tl-sm p-4 text-xs shadow-lg space-y-2';
+
+      // Timing display
+      let timingHtml = '';
+      if (data.timing_ms) {
+        const t = data.timing_ms;
+        const stages = [
+          { key: 'routing_ms', label: 'Routing' },
+          { key: 'discovery_ms', label: 'Discovery' },
+          { key: 'search_ms', label: 'Search' },
+          { key: 'synthesis_ms', label: 'Synthesis' },
+        ];
+        const stageHtml = stages
+          .filter(s => t[s.key] != null)
+          .map(s => `<span class="px-1.5 py-0.5 rounded bg-slate-800/50 border border-slate-700/50"><span class="font-mono text-sky-400">${t[s.key]}ms</span> <span class="text-slate-500 ml-1">${s.label}</span></span>`)
+          .join('');
+        const total = t.total_ms != null ? `<span class="px-2 py-0.5 rounded bg-sky-500/20 border border-sky-500/30 font-mono text-sky-300 ml-2">${t.total_ms}ms total</span>` : '';
+        timingHtml = `<div class="flex items-center gap-1.5 flex-wrap text-[10px]">${stageHtml}${total}</div>`;
+      }
+
+      msgDiv.innerHTML = `
+        <div class="flex items-center justify-between pb-2 mb-2 border-b border-slate-800/80">
+          <div class="flex items-center gap-1.5 text-sky-400 font-semibold text-xs">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+            <span>Grounded Synthesis</span>
+          </div>
+          <span class="text-[10px] text-slate-500 font-mono">Groq gpt-oss-20b</span>
+        </div>
+        ${timingHtml}
+        <div class="prose-dark leading-relaxed">
+          ${html}
+        </div>
+        ${gapsHtml}
+        ${sourcesHtml}
+      `;
+
+      // Attach click handlers to all citation badges and verify buttons
+      msgDiv.querySelectorAll('.citation-badge, .verify-claim-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const claimId = parseInt(btn.dataset.claimId);
+          onCitationClick(claimId);
+        });
+      });
+
+      el.chatHistory.appendChild(msgDiv);
+      el.chatHistory.scrollTop = el.chatHistory.scrollHeight;
+    }
+
+    // -------------------------------------------------------------------------
+    // CITATION CLICK & PDF INTERACTION
+    // -------------------------------------------------------------------------
+    function onCitationClick(claimId) {
+      const claim = state.citationMap.get(claimId);
+      if (!claim) {
+        console.warn('Citation not found for claimId:', claimId);
+        return;
+      }
+
+      // Update right pane toolbar indicator
+      el.citationActiveChip.classList.remove('hidden');
+      el.citationActiveChip.classList.add('flex');
+      el.citationActiveText.textContent = `Claim [${claimId}] • P.${claim.page_number}`;
+
+      // Update bottom quote card
+      el.pdfQuoteFooter.classList.remove('hidden');
+      el.pdfQuoteFooter.classList.add('flex');
+      el.quoteClaimBadge.textContent = `[${claimId}]`;
+      el.quotePaperTitle.textContent = `${claim.paper_title || claim.paper_id} (Page ${claim.page_number})`;
+      el.quoteText.textContent = `"${claim.quote_snippet || 'Evidence citation'}"`;
+
+      // Load document and scroll to page + highlight bbox
+      loadPdfDocument(claim.paper_id, claim.paper_title, claim.page_number, claim.bbox);
+    }
+
+    // -------------------------------------------------------------------------
+    // PDF.JS VIEWER ENGINE
+    // -------------------------------------------------------------------------
+    async function loadPdfDocument(paperId, paperTitle, targetPage = 1, bbox = null) {
+      if (!window.pdfjsLib) {
+        console.warn('PDF.js not loaded yet');
+        return;
+      }
+
+      el.pdfViewerTitle.textContent = paperTitle || paperId;
+      state.pdf.paperTitle = paperTitle;
+      state.pdf.activeHighlightBbox = bbox;
+
+      // If document already loaded, simply render page
+      if (state.pdf.doc && state.pdf.paperId === paperId) {
+        renderPdfPage(targetPage, bbox);
+        return;
+      }
+
+      // Otherwise fetch and load new PDF document
+      state.pdf.paperId = paperId;
+      const pdfUrl = `/api/papers/${encodeURIComponent(paperId)}/pdf`;
+
+      try {
+        el.pdfEmptyState.innerHTML = `
+          <div class="flex flex-col items-center gap-3">
+            <svg class="w-8 h-8 animate-spin text-sky-400" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path></svg>
+            <span class="text-xs text-slate-300">Streaming PDF for verification...</span>
+          </div>
+        `;
+        el.pdfEmptyState.classList.remove('hidden');
+        el.pdfWrapper.classList.add('hidden');
+
+        const loadingTask = window.pdfjsLib.getDocument({
+          url: pdfUrl,
+          cMapUrl: 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.0.379/cmaps/',
+          cMapPacked: true,
+        });
+
+        const pdfDoc = await loadingTask.promise;
+        state.pdf.doc = pdfDoc;
+        state.pdf.totalPages = pdfDoc.numPages;
+        el.pdfTotalPages.textContent = pdfDoc.numPages;
+
+        el.pdfEmptyState.classList.add('hidden');
+        el.pdfWrapper.classList.remove('hidden');
+
+        await renderPdfPage(targetPage, bbox);
+
+      } catch (err) {
+        console.error('PDF load failed:', err);
+        el.pdfEmptyState.classList.remove('hidden');
+        el.pdfWrapper.classList.add('hidden');
+        el.pdfEmptyState.innerHTML = `
+          <div class="p-4 rounded-lg bg-rose-950/40 border border-rose-900/60 text-xs text-rose-300 space-y-1">
+            <strong>Failed to load PDF</strong>
+            <p>${escapeHtml(err.message)}</p>
+          </div>
+        `;
+      }
+    }
+
+    async function renderPdfPage(pageNum, bbox = null) {
+      if (!state.pdf.doc) return;
+
+      pageNum = Math.max(1, Math.min(pageNum, state.pdf.totalPages));
+      state.pdf.currentPage = pageNum;
+      el.pdfCurrentPage.textContent = pageNum;
+      el.pdfPrevBtn.disabled = pageNum <= 1;
+      el.pdfNextBtn.disabled = pageNum >= state.pdf.totalPages;
+
+      try {
+        const page = await state.pdf.doc.getPage(pageNum);
+        const viewport = page.getViewport({ scale: state.pdf.scale });
+
+        const pdfCanvas = el.pdfCanvas;
+        const highlightCanvas = el.highlightCanvas;
+        const pdfCtx = pdfCanvas.getContext('2d');
+        const hlCtx = highlightCanvas.getContext('2d');
+
+        // Set dimensions
+        pdfCanvas.width = viewport.width;
+        pdfCanvas.height = viewport.height;
+        pdfCanvas.style.width = `${viewport.width}px`;
+        pdfCanvas.style.height = `${viewport.height}px`;
+
+        highlightCanvas.width = viewport.width;
+        highlightCanvas.height = viewport.height;
+        highlightCanvas.style.width = `${viewport.width}px`;
+        highlightCanvas.style.height = `${viewport.height}px`;
+
+        // Render PDF page
+        const renderContext = {
+          canvasContext: pdfCtx,
+          viewport: viewport,
+        };
+        await page.render(renderContext).promise;
+
+        // Draw Bounding Box highlight overlay if provided
+        hlCtx.clearRect(0, 0, highlightCanvas.width, highlightCanvas.height);
+
+        const targetBbox = bbox || state.pdf.activeHighlightBbox;
+        if (targetBbox && targetBbox.length === 4) {
+          drawHighlightOverlay(hlCtx, targetBbox, viewport.width, viewport.height);
+        }
+
+      } catch (err) {
+        console.error('Error rendering page:', err);
+      }
+    }
+
+    function drawHighlightOverlay(ctx, bbox, width, height) {
+      const [x0, y0, x1, y1] = bbox;
+      const rx = x0 * width;
+      const ry = y0 * height;
+      const rw = Math.max(8, (x1 - x0) * width);
+      const rh = Math.max(8, (y1 - y0) * height);
+
+      // Translucent yellow fill
+      ctx.fillStyle = 'rgba(250, 204, 21, 0.32)';
+      ctx.fillRect(rx, ry, rw, rh);
+
+      // Highlight border
+      ctx.strokeStyle = '#eab308';
+      ctx.lineWidth = 2.5;
+      ctx.lineJoin = 'round';
+      ctx.strokeRect(rx, ry, rw, rh);
+
+      // Corner accent dots
+      ctx.fillStyle = '#ca8a04';
+      const r = 3;
+      ctx.fillRect(rx - r, ry - r, r * 2, r * 2);
+      ctx.fillRect(rx + rw - r, ry + rh - r, r * 2, r * 2);
+
+      // Scroll viewport smoothly to center the highlight
+      setTimeout(() => {
+        const topPos = Math.max(0, ry - 60);
+        el.pdfViewport.scrollTo({
+          top: topPos,
+          behavior: 'smooth',
+        });
+      }, 50);
+    }
+
+    // -------------------------------------------------------------------------
+    // PDF TOOLBAR CONTROLS (PAGINATION & ZOOM)
+    // -------------------------------------------------------------------------
+    el.pdfPrevBtn.addEventListener('click', () => {
+      if (state.pdf.currentPage > 1) {
+        renderPdfPage(state.pdf.currentPage - 1, null);
+      }
+    });
+
+    el.pdfNextBtn.addEventListener('click', () => {
+      if (state.pdf.currentPage < state.pdf.totalPages) {
+        renderPdfPage(state.pdf.currentPage + 1, null);
+      }
+    });
+
+    el.pdfZoomInBtn.addEventListener('click', () => {
+      state.pdf.scale = Math.min(3.0, state.pdf.scale + 0.2);
+      el.pdfZoomLabel.textContent = `${Math.round(state.pdf.scale * 100)}%`;
+      renderPdfPage(state.pdf.currentPage);
+    });
+
+    el.pdfZoomOutBtn.addEventListener('click', () => {
+      state.pdf.scale = Math.max(0.6, state.pdf.scale - 0.2);
+      el.pdfZoomLabel.textContent = `${Math.round(state.pdf.scale * 100)}%`;
+      renderPdfPage(state.pdf.currentPage);
+    });
+
+    el.pdfFitWidthBtn.addEventListener('click', () => {
+      if (!el.pdfCanvas.width) return;
+      const viewportWidth = el.pdfViewport.clientWidth - 48; // padding
+      const currentWidth = el.pdfCanvas.width / state.pdf.scale;
+      state.pdf.scale = Math.max(0.6, Math.min(2.5, viewportWidth / currentWidth));
+      el.pdfZoomLabel.textContent = `${Math.round(state.pdf.scale * 100)}%`;
+      renderPdfPage(state.pdf.currentPage);
+    });
+
+    // -------------------------------------------------------------------------
+    // UTILITY HELPERS
+    // -------------------------------------------------------------------------
+    function escapeHtml(str) {
+      if (!str) return '';
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+    }
+
+    // Initial page load setup
+    window.addEventListener('DOMContentLoaded', () => {
+      loadPrivatePapers();
+    });
+  </script>
+</body>
+</html>

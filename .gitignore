@@ -1,30 +1,32 @@
-# Python
+# Python-generated files
 __pycache__/
-*.py[cod]
-*$py.class
+*.py[oc]
+build/
+dist/
+wheels/
+*.egg-info
 
 # Virtual environments
-.venv/
-venv/
-env/
+.venv
 
-# Environment variables
+# Environment files (contains API keys)
 .env
 
-# Database files
-chroma.db
-*.sqlite3
-data/chroma.db
+# Local database
+data/research.db
 
-# Log files
-*.log
+# IDE/editor
+.vscode/
+.idea/
+*.swp
+*.swo
 
-# Jupyter notebooks with outputs
-*.ipynb_checkpoints
+# OS
+.DS_Store
 
-# Data files
-data/*.json
-data/*/*.json
+# AI/Assistant generated documentation
+CLAUDE.md
+SPEC.md
 
-# Output files
-docs/*.pdf
+# Build artifacts
+=*
