@@ -1,0 +1,13 @@
+fastapi
+uvicorn
+python-multipart
+pydantic
+pydantic-settings
+httpx
+ollama
+groq
+sqlite-vec
+numpy
+pymupdf
+google-generativeai
+openai
